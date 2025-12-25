@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tarun | Project Notes</title>
+
+<meta name="theme-color" content="#020617">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Project Notes">
+
+<link rel="icon" href="https://devopswithtarun.wordpress.com/wp-content/uploads/2025/12/img_3793.jpg">
+<link rel="apple-touch-icon" href="https://devopswithtarun.wordpress.com/wp-content/uploads/2025/12/img_3793.jpg">
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:system-ui,-apple-system;
+  background:#020617;
+  color:#e5e7eb;
+}
+header{
+  text-align:center;
+  padding:24px;
+  border-bottom:1px solid rgba(255,255,255,.08);
+}
+header img{
+  width:90px;height:90px;border-radius:50%;margin-bottom:10px;
+}
+header h1{font-size:22px}
+header p{font-size:14px;color:#94a3b8}
+
+.quote{
+  text-align:center;
+  padding:12px;
+  color:#38bdf8;
+  font-style:italic;
+}
+
+.container{
+  max-width:900px;
+  margin:auto;
+  padding:20px 16px 160px;
+}
+
+button{
+  background:#38bdf8;
+  color:#020617;
+  border:none;
+  padding:8px 14px;
+  border-radius:16px;
+  font-weight:600;
+  cursor:pointer;
+  margin:4px 2px;
+}
+
+input.search{
+  width:100%;
+  padding:10px;
+  border-radius:12px;
+  border:none;
+  margin:12px 0;
+  font-size:15px;
+}
+
+.project{
+  background:#0f172a;
+  border:1px solid rgba(255,255,255,.08);
+  border-radius:14px;
+  margin-bottom:14px;
+}
+
+.project-header{
+  padding:14px;
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:10px;
+  flex-wrap:wrap;
+}
+
+.actions button{font-size:12px}
+
+.overlay{
+  position:fixed;
+  inset:0;
+  background:#fff;
+  color:#000;
+  display:none;
+  flex-direction:column;
+  z-index:10;
+}
+.overlay.dark{
+  background:#020617;
+  color:#fff;
+}
+
+.overlay-header{
+  padding:14px;
+  display:flex;
+  justify-content:space-between;
+  border-bottom:1px solid rgba(0,0,0,.1);
+}
+.overlay.dark .overlay-header{
+  border-bottom:1px solid rgba(255,255,255,.1);
+}
+
+.overlay-body{
+  padding:16px;
+  overflow:auto;
+  flex:1;
+}
+
+textarea{
+  width:100%;
+  min-height:120px;
+  font-size:15px;
+  border:none;
+  outline:none;
+  resize:vertical;
+  margin-top:6px;
+}
+
+.check-item{
+  margin-bottom:12px;
+}
+.check-item label{
+  display:flex;
+  gap:8px;
+  cursor:pointer;
+  align-items:center;
+}
+
+footer{
+  position:fixed;
+  bottom:0;left:0;
+  width:100%;
+  text-align:center;
+  padding:10px;
+  background:#020617;
+  border-top:1px solid rgba(255,255,255,.08);
+  color:#94a3b8;
+  font-size:13px;
+}
+
+/* Note meta info (dates) */
+.note-meta{
+  font-size:12px;
+  color:#94a3b8;
+  margin-top:4px;
+}
+
+/* Small helper text for pin explanation */
+.pin-hint{
+  font-size:12px;
+  color:#94a3b8;
+  margin-bottom:8px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <img src="https://devopswithtarun.wordpress.com/wp-content/uploads/2025/12/img_3793.jpg">
+  <h1>Tarun Nayak</h1>
+  <p>📞 9178987100 · ✉️ mailmetarun20@gmail.com</p>
+</header>
+
+<div class="quote">“Small progress every day beats waiting for perfection.”</div>
+
+<div class="container">
+  <button onclick="addProject()">➕ Add Project</button>
+  <button onclick="exportData()">📤 Export</button>
+  <button onclick="importData()">📥 Import</button>
+
+  <input class="search"
+    placeholder="Search notes or projects…"
+    oninput="searchNotes(this.value)"
+    onkeydown="if(event.key==='Enter'){event.preventDefault();searchNotes(this.value)}">
+
+  <div id="projects"></div>
+</div>
+
+<!-- NOTES -->
+<div id="notesOverlay" class="overlay">
+  <div class="overlay-header">
+    <strong id="notesTitle"></strong>
+    <button onclick="closeNotes()">⬅ Back</button>
+  </div>
+  <div class="overlay-body" id="notesBody"></div>
+</div>
+
+<!-- CHECKLIST -->
+<div id="checkOverlay" class="overlay dark">
+  <div class="overlay-header">
+    <strong id="checkTitle"></strong>
+    <button onclick="closeChecklist()">⬅ Back</button>
+  </div>
+  <div class="overlay-body" id="checkBody"></div>
+</div>
+
+<footer>DESIGN BY TARUN</footer>
+
+<script>
+/* ================= HELPERS ================= */
+
+function nowString(){
+  // Simple readable timestamp
+  const d = new Date();
+  return d.toLocaleString();
+}
+
+/* ================= LOAD + MIGRATION ================= */
+
+let projects = JSON.parse(localStorage.getItem("projects")) || [];
+
+// DATA MIGRATION – add dates if missing
+projects.forEach(p=>{
+  p.notes = (p.notes || []).map(n => {
+    if (typeof n === "string") {
+      return {
+        text:n,
+        pinned:false,
+        createdAt: nowString(),
+        updatedAt: nowString()
+      };
+    }
+    return {
+      text: n.text || "",
+      pinned: !!n.pinned,
+      createdAt: n.createdAt || nowString(),
+      updatedAt: n.updatedAt || nowString()
+    };
+  });
+  p.checklist = p.checklist || [];
+});
+
+/* ================= CORE ================= */
+
+function save(){
+  localStorage.setItem("projects",JSON.stringify(projects));
+  render();
+}
+
+function render(){
+  const root=document.getElementById("projects");
+  root.innerHTML="";
+
+  projects.forEach((p,i)=>{
+    const done=p.checklist.filter(c=>c.done).length;
+    const total=p.checklist.length;
+    const percent=total?Math.round(done/total*100):0;
+
+    const d=document.createElement("div");
+    d.className="project";
+    d.innerHTML=`
+      <div class="project-header">
+        <div style="width:100%">
+          <strong>${p.name}</strong>
+          ${total?`
+          <div style="margin-top:6px">
+            <div style="height:6px;background:#1e293b;border-radius:6px">
+              <div style="width:${percent}%;height:100%;background:#38bdf8"></div>
+            </div>
+            <small style="color:#94a3b8">${percent}% complete</small>
+          </div>`:""}
+        </div>
+        <div class="actions">
+          <button onclick="openNotes(${i})">Notes</button>
+          <button onclick="openChecklist(${i})">Checklist</button>
+          <button onclick="renameProject(${i})">✏️</button>
+          <button onclick="deleteProject(${i})">🗑️</button>
+        </div>
+      </div>`;
+    root.appendChild(d);
+  });
+}
+
+function addProject(){
+  const n=prompt("Project name?");
+  if(!n)return;
+  projects.push({name:n,notes:[],checklist:[]});
+  save();
+}
+
+function renameProject(i){
+  const n=prompt("Rename project",projects[i].name);
+  if(n){projects[i].name=n;save();}
+}
+
+function deleteProject(i){
+  if(confirm("Delete project?")){
+    projects.splice(i,1);save();
+  }
+}
+
+/* ================= NOTES ================= */
+
+let current=null;
+const MAX_PINNED = 3;
+
+function openNotes(i){
+  current=i;
+  const p=projects[i];
+  const body=document.getElementById("notesBody");
+  document.getElementById("notesTitle").innerText=p.name+" – Notes";
+
+  body.innerHTML="";
+
+  const hint=document.createElement("div");
+  hint.className="pin-hint";
+  hint.textContent="📍 Pin keeps important notes at the top (max 3 pinned). Tap again to unpin.";
+  body.appendChild(hint);
+
+  const sorted=[...p.notes].sort((a,b)=>b.pinned-a.pinned);
+
+  sorted.forEach(note=>{
+    const idx=p.notes.indexOf(note);
+    const wrapper=document.createElement("div");
+    wrapper.style.marginBottom="16px";
+    wrapper.innerHTML=`
+      <div>
+        <button onclick="togglePin(${idx})">${note.pinned?"📌 Unpin":"📍 Pin"}</button>
+        <button onclick="deleteNote(${idx})" style="background:#ef4444;color:white;">🗑️ Delete</button>
+      </div>
+      <textarea oninput="updateNote(${idx},this)">${note.text}</textarea>
+      <div class="note-meta">
+        Created: ${note.createdAt || ""}
+        <br>
+        Last updated: ${note.updatedAt || ""}
+      </div>
+    `;
+    body.appendChild(wrapper);
+  });
+
+  const add=document.createElement("button");
+  add.innerText="➕ Add Note";
+  add.onclick=()=>{
+    p.notes.push({
+      text:"",
+      pinned:false,
+      createdAt: nowString(),
+      updatedAt: nowString()
+    });
+    save();openNotes(current);
+  };
+  body.appendChild(add);
+
+  document.getElementById("notesOverlay").style.display="flex";
+}
+
+function updateNote(i,ta){
+  projects[current].notes[i].text=ta.value;
+  projects[current].notes[i].updatedAt = nowString();
+  save();
+}
+
+function deleteNote(i){
+  if(!confirm("Delete this note?"))return;
+  projects[current].notes.splice(i,1);
+  save();
+  openNotes(current);
+}
+
+function togglePin(i){
+  const notes = projects[current].notes;
+  const note = notes[i];
+
+  if (!note.pinned) {
+    // trying to pin -> enforce max pinned
+    const countPinned = notes.filter(n=>n.pinned).length;
+    if (countPinned >= MAX_PINNED) {
+      alert("You can pin at most "+MAX_PINNED+" notes. Unpin one to pin another.");
+      return;
+    }
+  }
+
+  note.pinned = !note.pinned;
+  note.updatedAt = nowString();
+  save();
+  openNotes(current);
+}
+
+function closeNotes(){
+  document.getElementById("notesOverlay").style.display="none";
+}
+
+/* ================= CHECKLIST ================= */
+
+function openChecklist(i){
+  current=i;
+  const p=projects[i];
+
+  if(p.notes.length && !p.checklist.length){
+    if(confirm("Create checklist from existing notes?")){
+      p.notes.forEach((n,idx)=>{
+        p.checklist.push({
+          text:n.text.split("\n")[0]||"Note "+(idx+1),
+          linked:idx,
+          done:true
+        });
+      });
+      save();
+    }
+  }
+
+  document.getElementById("checkTitle").innerText=p.name+" – Checklist";
+  const b=document.getElementById("checkBody");
+  b.innerHTML="";
+
+  p.checklist.forEach((c,idx)=>{
+    b.innerHTML+=`
+      <div class="check-item">
+        <label onclick="goToLinked(${idx})">
+          <input type="checkbox" ${c.done?"checked":""}
+            onchange="toggleDone(${idx},this.checked)">
+          ${c.text}
+        </label>
+        <button onclick="linkNote(${idx})">🔗 Link Note</button>
+      </div>`;
+  });
+
+  const add=document.createElement("button");
+  add.innerText="➕ Add Checklist Item";
+  add.onclick=addChecklistItem;
+  b.appendChild(add);
+
+  document.getElementById("checkOverlay").style.display="flex";
+}
+
+function addChecklistItem(){
+  const t=prompt("Checklist item?");
+  if(!t)return;
+  projects[current].checklist.push({text:t,linked:null,done:false});
+  save();openChecklist(current);
+}
+
+function toggleDone(i,val){
+  projects[current].checklist[i].done=val;
+  save();
+}
+
+function linkNote(i){
+  const p=projects[current];
+  if(!p.notes.length){alert("Write a note first");return;}
+  const n=prompt("Link to note number (1-"+p.notes.length+")");
+  const idx=parseInt(n,10)-1;
+  if(idx>=0 && idx<p.notes.length){
+    p.checklist[i].linked=idx;
+    p.checklist[i].done=true;
+    save();
+  }
+}
+
+function goToLinked(i){
+  const l=projects[current].checklist[i].linked;
+  if(l===null || l===undefined)return;
+  closeChecklist();
+  openNotes(current);
+  setTimeout(()=>{
+    document.querySelectorAll("#notesBody textarea")[l]
+      ?.scrollIntoView({behavior:"smooth"});
+  },300);
+}
+
+function closeChecklist(){
+  document.getElementById("checkOverlay").style.display="none";
+}
+
+/* ================= SEARCH (IMPROVED) ================= */
+
+function searchNotes(q){
+  q = q.trim().toLowerCase();
+  const root = document.getElementById("projects");
+  root.innerHTML = "";
+
+  if(!q){
+    render();
+    return;
+  }
+
+  let matches = [];
+
+  projects.forEach((p,pi)=>{
+    const nameMatch = p.name && p.name.toLowerCase().includes(q);
+
+    let noteMatch = false;
+    if (Array.isArray(p.notes)) {
+      for (const n of p.notes) {
+        if (n && typeof n.text === "string" &&
+            n.text.toLowerCase().includes(q)) {
+          noteMatch = true;
+          break;
+        }
+      }
+    }
+
+    if (nameMatch || noteMatch) {
+      matches.push(pi);
+    }
+  });
+
+  if (!matches.length) {
+    root.innerHTML = `
+      <div style="text-align:center;color:#94a3b8;padding:40px">
+        No matching notes or projects found
+      </div>`;
+    return;
+  }
+
+  const info = document.createElement("div");
+  info.style.cssText = "color:#94a3b8;font-size:13px;margin-bottom:8px;";
+  info.textContent = matches.length + " project(s) matched";
+  root.appendChild(info);
+
+  matches.forEach(pi=>{
+    const p = projects[pi];
+    const done = p.checklist.filter(c=>c.done).length;
+    const total = p.checklist.length;
+    const percent = total?Math.round(done/total*100):0;
+
+    const d=document.createElement("div");
+    d.className="project";
+    d.innerHTML=`
+      <div class="project-header">
+        <div style="width:100%">
+          <strong>${p.name}</strong>
+          ${total?`
+          <div style="margin-top:6px">
+            <div style="height:6px;background:#1e293b;border-radius:6px">
+              <div style="width:${percent}%;height:100%;background:#38bdf8"></div>
+            </div>
+            <small style="color:#94a3b8">${percent}% complete</small>
+          </div>`:""}
+        </div>
+        <div class="actions">
+          <button onclick="openNotes(${pi})">Notes</button>
+          <button onclick="openChecklist(${pi})">Checklist</button>
+          <button onclick="renameProject(${pi})">✏️</button>
+          <button onclick="deleteProject(${pi})">🗑️</button>
+        </div>
+      </div>`;
+    root.appendChild(d);
+  });
+}
+
+/* ================= BACKUP ================= */
+
+function exportData(){
+  const blob=new Blob([JSON.stringify(projects,null,2)],{type:"application/json"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="project-notes-backup.json";
+  a.click();
+}
+
+function importData(){
+  const i=document.createElement("input");
+  i.type="file";
+  i.accept=".json";
+  i.onchange=e=>{
+    const f=e.target.files[0];
+    if(!f)return;
+    const r=new FileReader();
+    r.onload=()=>{
+      projects=JSON.parse(r.result);
+      projects.forEach(p=>{
+        p.notes = (p.notes || []).map(n => {
+          if (typeof n === "string") {
+            return {
+              text:n,
+              pinned:false,
+              createdAt: nowString(),
+              updatedAt: nowString()
+            };
+          }
+          return {
+            text: n.text || "",
+            pinned: !!n.pinned,
+            createdAt: n.createdAt || nowString(),
+            updatedAt: n.updatedAt || nowString()
+          };
+        });
+        p.checklist = p.checklist || [];
+      });
+      save();
+    };
+    r.readAsText(f);
+  };
+  i.click();
+}
+
+render();
+</script>
+
+</body>
+</html>
